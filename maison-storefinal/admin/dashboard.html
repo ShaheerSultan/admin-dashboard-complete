@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — Maison Nova Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/nova.css"/>
+</head>
+<body class="admin-body">
+
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">Maison<span>.</span>Nova<small>Admin Panel</small></div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section-label">Main</div>
+      <a href="./dashboard.html" class="sidebar-link active"><span class="icon">▣</span> Dashboard</a>
+      <div class="sidebar-section-label">Catalog</div>
+      <a href="./products.html" class="sidebar-link"><span class="icon">◈</span> Products</a>
+      <a href="./add-product.html" class="sidebar-link"><span class="icon">＋</span> Add Product</a>
+      <div class="sidebar-section-label">Sales</div>
+      <a href="./orders.html" class="sidebar-link"><span class="icon">◎</span> Orders</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="./login.html" onclick="sessionStorage.removeItem('nova_admin')" style="color:var(--muted2);font-size:.65rem;letter-spacing:.15em;text-transform:uppercase">⎋ Sign Out</a>
+    </div>
+  </aside>
+
+  <div class="admin-main">
+    <div class="admin-topbar">
+      <h1><span class="live-dot"></span>Dashboard</h1>
+      <div class="admin-user" style="display:flex;align-items:center;gap:.8rem">
+        <div class="admin-avatar">A</div>
+        <span style="font-size:.7rem;color:var(--muted);letter-spacing:.08em;display:none;display:block">Admin</span>
+        <a href="./login.html" onclick="sessionStorage.removeItem('nova_admin')" 
+           style="font-size:.6rem;color:var(--muted2);letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--border);padding:.4rem .9rem;background:none;cursor:pointer;text-decoration:none;white-space:nowrap;transition:color .3s,border-color .3s"
+           onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'"
+           onmouseout="this.style.color='var(--muted2)';this.style.borderColor='var(--border)'">
+          Sign Out
+        </a>
+      </div>
+    </div>
+    <div class="admin-content">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-icon orange">📦</div><div><div class="stat-card-num" id="statProducts">—</div><div class="stat-card-lbl">Total Products</div><div class="stat-card-delta" id="statStock">—</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">🛒</div><div><div class="stat-card-num" id="statOrders">—</div><div class="stat-card-lbl">Total Orders</div><div class="stat-card-delta" id="statPending">—</div></div></div>
+        <div class="stat-card"><div class="stat-icon blue">💰</div><div><div class="stat-card-num" id="statRevenue">—</div><div class="stat-card-lbl">Revenue</div><div class="stat-card-delta">All time</div></div></div>
+        <div class="stat-card"><div class="stat-icon purple">📂</div><div><div class="stat-card-num" id="statCats">—</div><div class="stat-card-lbl">Categories</div><div class="stat-card-delta">Active</div></div></div>
+      </div>
+
+      <div class="data-card" style="margin-bottom:1.5rem">
+        <div class="data-card-header"><h2>Recent Orders</h2><a href="./orders.html" class="btn btn-ghost btn-sm">View All →</a></div>
+        <div class="overflow-wrap" style="overflow-x:auto">
+          <table class="data-table">
+            <thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+            <tbody id="recentOrdersBody"><tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--muted)">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="data-card">
+        <div class="data-card-header"><h2>Low Stock Alert</h2><a href="./products.html" class="btn btn-ghost btn-sm">Manage →</a></div>
+        <div class="overflow-wrap" style="overflow-x:auto">
+          <table class="data-table">
+            <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th></tr></thead>
+            <tbody id="lowStockBody"><tr><td colspan="4" style="text-align:center;padding:1.5rem;color:var(--muted)">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="../assets/js/firebase.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+if (!sessionStorage.getItem('nova_admin')) window.location.href = './login.html';
+
+let cachedProducts = [], cachedOrders = [];
+
+function renderStats() {
+  const p = cachedProducts, o = cachedOrders;
+  document.getElementById('statProducts').textContent = p.length;
+  document.getElementById('statStock').textContent    = p.reduce((s,x) => s+(x.stock||0), 0) + ' in stock';
+  document.getElementById('statOrders').textContent   = o.length;
+  document.getElementById('statPending').textContent  = o.filter(x => x.status==='Pending').length + ' pending';
+  const rev = o.reduce((s,x) => s+(x.total||0), 0);
+  document.getElementById('statRevenue').textContent  = rev >= 1000 ? (rev/1000).toFixed(1)+'k' : rev;
+  document.getElementById('statCats').textContent     = new Set(p.map(x => x.category).filter(Boolean)).size;
+}
+
+function renderRecentOrders() {
+  const tbody = document.getElementById('recentOrdersBody');
+  const recent = cachedOrders.slice(0, 6);
+  if (!recent.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--muted)">No orders yet</td></tr>'; return; }
+  tbody.innerHTML = recent.map(o => {
+    const cls  = o.status==='Delivered'?'tag-green':o.status==='Cancelled'?'tag-red':'tag-muted';
+    const name = ((o.customer?.firstName||'')+' '+(o.customer?.lastName||'')).trim()||'—';
+    return `<tr><td style="font-size:.75rem">${o.id}</td><td>${name}</td><td>${(o.items||[]).length} item(s)</td><td style="color:var(--gold)">${formatPrice(o.total)}</td><td><span class="tag ${cls}">${o.status}</span></td></tr>`;
+  }).join('');
+}
+
+function renderLowStock() {
+  const tbody = document.getElementById('lowStockBody');
+  const low   = cachedProducts.filter(p => (p.stock||0) < 20);
+  if (!low.length) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:1.5rem;color:var(--muted)">All products have sufficient stock ✓</td></tr>'; return; }
+  tbody.innerHTML = low.map(p => `<tr><td style="font-weight:400">${p.name}</td><td style="color:var(--muted)">${p.category||'—'}</td><td style="color:var(--gold)">${formatPrice(p.price)}</td><td><span class="tag ${(p.stock||0)<10?'tag-red':'tag-muted'}">${p.stock||0} left</span></td></tr>`).join('');
+}
+
+function renderAll() { renderStats(); renderRecentOrders(); renderLowStock(); }
+
+fbListenProducts(products => { cachedProducts = products; renderAll(); });
+fbListenOrders(orders    => { cachedOrders   = orders;   renderAll(); });
+</script>
+</body>
+</html>

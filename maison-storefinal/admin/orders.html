@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Orders — Maison Nova Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/nova.css"/>
+</head>
+<body class="admin-body">
+
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">Maison<span>.</span>Nova<small>Admin Panel</small></div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section-label">Main</div>
+      <a href="./dashboard.html" class="sidebar-link"><span class="icon">▣</span> Dashboard</a>
+      <div class="sidebar-section-label">Catalog</div>
+      <a href="./products.html" class="sidebar-link"><span class="icon">◈</span> Products</a>
+      <a href="./add-product.html" class="sidebar-link"><span class="icon">＋</span> Add Product</a>
+      <div class="sidebar-section-label">Sales</div>
+      <a href="./orders.html" class="sidebar-link active"><span class="icon">◎</span> Orders</a>
+    </nav>
+    <div class="sidebar-footer"><a href="./login.html" onclick="sessionStorage.removeItem('nova_admin')" style="color:var(--muted2);font-size:.65rem;letter-spacing:.15em;text-transform:uppercase">⎋ Sign Out</a></div>
+  </aside>
+
+  <div class="admin-main">
+    <div class="admin-topbar">
+      <h1><span class="live-dot"></span>Orders — Live</h1>
+      <div class="admin-user" style="display:flex;align-items:center;gap:.8rem">
+        <div class="admin-avatar">A</div>
+        <span style="font-size:.7rem;color:var(--muted);letter-spacing:.08em;display:none;display:block">Admin</span>
+        <a href="./login.html" onclick="sessionStorage.removeItem('nova_admin')" 
+           style="font-size:.6rem;color:var(--muted2);letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--border);padding:.4rem .9rem;background:none;cursor:pointer;text-decoration:none;white-space:nowrap;transition:color .3s,border-color .3s"
+           onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'"
+           onmouseout="this.style.color='var(--muted2)';this.style.borderColor='var(--border)'">
+          Sign Out
+        </a>
+      </div>
+    </div>
+    <div class="admin-content">
+
+      <!-- Filter Pills -->
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.2rem">
+        <button class="filter-btn active" onclick="setStatusFilter('All')">All</button>
+        <button class="filter-btn" onclick="setStatusFilter('Pending')">Pending</button>
+        <button class="filter-btn" onclick="setStatusFilter('Confirmed')">Confirmed</button>
+        <button class="filter-btn" onclick="setStatusFilter('Shipped')">Shipped</button>
+        <button class="filter-btn" onclick="setStatusFilter('Delivered')">Delivered</button>
+        <button class="filter-btn" onclick="setStatusFilter('Cancelled')">Cancelled</button>
+      </div>
+
+      <div class="data-card">
+        <div class="data-card-header">
+          <h2 id="ordersTitle">All Orders</h2>
+          <div class="search-bar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="searchInput" placeholder="Search by name or ID…"/>
+          </div>
+        </div>
+        <div class="overflow-wrap" style="overflow-x:auto">
+          <table class="data-table">
+            <thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="ordersBody"><tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--muted)">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ORDER DETAIL MODAL -->
+<div class="modal-overlay" id="orderModal">
+  <div class="modal" style="max-width:600px">
+    <div class="modal-header">
+      <h2>Order Details</h2>
+      <button class="modal-close" onclick="closeOrderModal()">✕</button>
+    </div>
+    <div id="orderModalContent"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="../assets/js/firebase.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+if (!sessionStorage.getItem('nova_admin')) window.location.href = './login.html';
+
+const STATUSES = ['Pending','Confirmed','Shipped','Delivered','Cancelled'];
+let allOrders = [], statusFilter = 'All', searchQuery = '';
+
+function statusTag(s) {
+  const cls = s==='Delivered'?'tag-green':s==='Cancelled'?'tag-red':s==='Shipped'?'tag-gold':'tag-muted';
+  const gold = s==='Shipped'?'background:var(--gold-glow);color:var(--gold);border-color:rgba(201,168,76,.3)':'';
+  return `<span class="tag ${cls}" style="${gold}">${s}</span>`;
+}
+
+function getFiltered() {
+  const q = searchQuery.toLowerCase();
+  return allOrders.filter(o => {
+    const name = ((o.customer?.firstName||'')+' '+(o.customer?.lastName||'')).toLowerCase();
+    const matchSearch = !q || name.includes(q) || o.id.toLowerCase().includes(q);
+    const matchStatus = statusFilter==='All' || o.status===statusFilter;
+    return matchSearch && matchStatus;
+  });
+}
+
+function render() {
+  const filtered = getFiltered();
+  document.getElementById('ordersTitle').textContent = `${statusFilter==='All'?'All':statusFilter} Orders (${filtered.length})`;
+  const tbody = document.getElementById('ordersBody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:2.5rem;color:var(--muted)">No orders found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = filtered.map(o => {
+    const name = ((o.customer?.firstName||'')+' '+(o.customer?.lastName||'')).trim()||'—';
+    return `<tr>
+      <td style="font-size:.72rem;font-family:monospace;color:var(--muted)">${o.id.slice(0,10)}…</td>
+      <td>
+        <div style="font-weight:400">${name}</div>
+        <div style="font-size:.72rem;color:var(--muted)">${o.customer?.city||''}</div>
+      </td>
+      <td>${(o.items||[]).length} item(s)</td>
+      <td style="color:var(--gold);font-weight:500">${formatPrice(o.total)}</td>
+      <td><span class="tag tag-muted">${o.payment||'—'}</span></td>
+      <td>${statusTag(o.status||'Pending')}</td>
+      <td>
+        <div class="table-actions">
+          <button class="btn btn-dark btn-sm" onclick="openOrderModal('${o.id}')">View</button>
+          <select onchange="updateStatus('${o.id}',this.value)" style="background:var(--dark2);border:1px solid var(--border);color:var(--off-white);padding:.4rem .5rem;font-size:.65rem;letter-spacing:.08em;cursor:pointer;outline:none;border-radius:0;font-family:var(--ff-body)">
+            ${STATUSES.map(s=>`<option value="${s}"${s===o.status?' selected':''}>${s}</option>`).join('')}
+          </select>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function updateStatus(id, status) {
+  try {
+    await fbUpdateOrderStatus(id, status);
+    showToast(`Status → ${status}`, 'success');
+  } catch(err) { showToast('Error: '+err.message, 'error'); }
+}
+
+function openOrderModal(id) {
+  const o = allOrders.find(x => x.id===id); if (!o) return;
+  const c = o.customer||{};
+  document.getElementById('orderModalContent').innerHTML = `
+    <div style="display:grid;gap:1.2rem">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+        <div>
+          <p style="font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:.4rem">Customer</p>
+          <p style="font-size:.85rem">${c.firstName||''} ${c.lastName||''}</p>
+          <p style="font-size:.78rem;color:var(--muted)">${c.email||''}</p>
+          <p style="font-size:.78rem;color:var(--muted)">${c.phone||''}</p>
+        </div>
+        <div>
+          <p style="font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:.4rem">Shipping</p>
+          <p style="font-size:.82rem;color:var(--off-white)">${c.address||''}</p>
+          <p style="font-size:.78rem;color:var(--muted)">${c.city||''}, ${c.province||''}</p>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:1.2rem">
+        <p style="font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:.8rem">Items Ordered</p>
+        ${(o.items||[]).map(item=>`
+          <div style="display:flex;align-items:center;gap:.8rem;padding:.7rem 0;border-bottom:1px solid var(--border)">
+            <img src="${item.image}" style="width:44px;height:56px;object-fit:cover;border:1px solid var(--border)" onerror="this.src='https://via.placeholder.com/44x56/1a1a1a/888?text=?'"/>
+            <div style="flex:1">
+              <div style="font-size:.84rem">${item.name}</div>
+              <div style="font-size:.75rem;color:var(--muted)">Qty: ${item.qty}</div>
+            </div>
+            <div style="color:var(--gold);font-weight:500;font-size:.84rem">${formatPrice(item.price*item.qty)}</div>
+          </div>`).join('')}
+        <div style="display:flex;justify-content:space-between;padding-top:1rem;align-items:center">
+          <span style="font-size:.6rem;color:var(--muted);letter-spacing:.2em;text-transform:uppercase">Total</span>
+          <span style="font-family:var(--ff-display);font-size:1.4rem;font-weight:300;color:var(--gold)">${formatPrice(o.total)}</span>
+        </div>
+      </div>
+      ${o.notes?`<div style="background:var(--dark2);border:1px solid var(--border);padding:1rem"><p style="font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:.4rem">Notes</p><p style="font-size:.82rem;color:var(--muted)">${o.notes}</p></div>`:''}
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+        <span style="font-size:.6rem;color:var(--muted);letter-spacing:.15em;text-transform:uppercase">Update Status:</span>
+        ${STATUSES.map(s=>`<button class="btn btn-dark btn-sm" onclick="updateStatus('${o.id}','${s}');closeOrderModal()">${s}</button>`).join('')}
+      </div>
+    </div>`;
+  document.getElementById('orderModal').classList.add('open');
+}
+function closeOrderModal() { document.getElementById('orderModal').classList.remove('open'); }
+document.getElementById('orderModal').addEventListener('click', e => { if(e.target===e.currentTarget) closeOrderModal(); });
+
+function setStatusFilter(s) {
+  statusFilter = s;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.textContent===s));
+  render();
+}
+
+document.getElementById('searchInput').addEventListener('input', e => { searchQuery = e.target.value; render(); });
+
+fbListenOrders(orders => { allOrders = orders; render(); });
+</script>
+</body>
+</html>
